@@ -22,3 +22,8 @@ logs
 .env
 .env.*
 !.env.example
+
+#
+11578024_陳宗岷_WebApp/
+11578024_陳宗岷_WebApp.zip
+firestore/
