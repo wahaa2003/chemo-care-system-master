@@ -1,0 +1,89 @@
+[
+  {
+    "cancer": "大腸直腸癌",
+    "id": "capox",
+    "drugs": [
+      "Capecitabine",
+      "Oxaliplatin"
+    ],
+    "context": null,
+    "effects": [
+      "冷刺激引起麻刺或喉部不適",
+      "手足紅腫、疼痛或脫皮"
+    ],
+    "name": "CAPOX"
+  },
+  {
+    "cancer": "大腸直腸癌",
+    "id": "folfox",
+    "drugs": [
+      "Fluorouracil Injection",
+      "Leucovorin Calcium",
+      "Oxaliplatin"
+    ],
+    "context": null,
+    "effects": [
+      "冷刺激引起麻刺或喉部不適",
+      "手足紅腫、疼痛或脫皮"
+    ],
+    "name": "FOLFOX"
+  },
+  {
+    "cancer": "乳癌",
+    "id": "tc",
+    "drugs": [
+      "Docetaxel",
+      "Cyclophosphamide"
+    ],
+    "context": null,
+    "effects": [
+      "水腫或體重快速增加",
+      "指甲變化或甲周發炎",
+      "尿量減少或排尿異常"
+    ],
+    "name": "TC"
+  },
+  {
+    "cancer": "乳癌",
+    "id": "ac",
+    "drugs": [
+      "Doxorubicin Hydrochloride",
+      "Cyclophosphamide"
+    ],
+    "context": null,
+    "effects": [
+      "水腫或體重快速增加",
+      "注射處疼痛、紅腫或起泡",
+      "指甲變化或甲周發炎",
+      "尿量減少或排尿異常"
+    ],
+    "name": "AC"
+  },
+  {
+    "cancer": "肺癌",
+    "id": "carboplatin_pemetrexed",
+    "drugs": [
+      "Carboplatin",
+      "Pemetrexed Disodium"
+    ],
+    "context": "非鱗狀非小細胞肺癌",
+    "effects": [
+      "耳鳴或聽力下降",
+      "尿量減少或排尿異常"
+    ],
+    "name": "Carboplatin + Pemetrexed"
+  },
+  {
+    "cancer": "肺癌",
+    "id": "carboplatin_etoposide",
+    "drugs": [
+      "Carboplatin",
+      "Etoposide"
+    ],
+    "context": "小細胞肺癌",
+    "effects": [
+      "耳鳴或聽力下降"
+    ],
+    "name": "Carboplatin + Etoposide"
+  }
+]
