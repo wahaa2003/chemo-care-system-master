@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore'
 
 export type UserRole = 'patient' | 'nurse'
-
+// 使用者身分資料
 export interface AuthProfile {
   uid: string
   email: string
