@@ -3,7 +3,7 @@ name: Deploy CHEMO CARE to GitHub Pages
 
 on:
   push:
-    branches:ㄒ
+    branches:
       - main
 
   workflow_dispatch:
