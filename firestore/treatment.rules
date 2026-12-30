@@ -1,6 +1,0 @@
-match /patients/{id} {
-  allow update: if isNurse()
-    && resource.data.assignedNurseId == request.auth.uid
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['regimenId'])
-    && request.resource.data.regimenId in ['capox','folfox','tc','ac','carboplatin_pemetrexed','carboplatin_etoposide'];
-}
