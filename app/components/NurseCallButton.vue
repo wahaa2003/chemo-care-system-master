@@ -3,16 +3,18 @@ import { doc, onSnapshot } from 'firebase/firestore'
 
 const { profile } = useAuth()
 const { $db } = useNuxtApp()
-const phone = ref('')
+const defaultPhone = '0905151705'
+const phone = ref(defaultPhone)
 
 watch(() => profile.value?.uid, (uid, _, cleanup) => {
-  phone.value = ''
+  phone.value = defaultPhone
   if (!uid) return
   cleanup(onSnapshot(doc($db, 'patients', uid), snapshot => {
     const patient = snapshot.data()
     const value = patient?.assignedNurseId ? patient.assignedNursePhone : ''
-    phone.value = typeof value === 'string' ? value.trim() : ''
-  }, () => { phone.value = '' }))
+    const normalized = typeof value === 'string' ? value.trim().replace(/[\s()-]/g, '') : ''
+    phone.value = /^\+?\d{8,15}$/.test(normalized) ? normalized : defaultPhone
+  }, () => { phone.value = defaultPhone }))
 }, { immediate: true })
 
 const dialNumber = computed(() => phone.value.replace(/[\s()-]/g, ''))
