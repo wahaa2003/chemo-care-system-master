@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { hasChestPain, redReasons } from "~/utils/reportRisk"
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import type { DailyJournal } from '~/composables/useDailyJournal'
 import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import { onAuthStateChanged } from 'firebase/auth'
 import type {
@@ -433,6 +434,40 @@ const trendDays = computed(() => {
     }
   })
 })
+
+const { loadJournalDays } = usePatientJournalHistory()
+const journalDays = ref<DailyJournal[]>([])
+const journalLoading = ref(false)
+const journalError = ref('')
+const journalItems = [
+  { key: 'water', label: '補充水分' },
+  { key: 'nutrition', label: '營養飲食' },
+  { key: 'activity', label: '適度活動' },
+  { key: 'rest', label: '充分休息' },
+  { key: 'oralCare', label: '口腔照護' },
+] as const
+
+watch([activeTrendPatientId, trendDays], async ([patientId, days], _old, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  journalDays.value = []
+  journalError.value = ''
+  journalLoading.value = !!patientId
+  if (!patientId) return
+  try {
+    const records = await loadJournalDays(patientId, days.map(day => day.key))
+    if (!cancelled) journalDays.value = records
+  } catch {
+    if (!cancelled) journalError.value = '無法載入生活照護紀錄，請稍後重新整理。'
+  } finally {
+    if (!cancelled) journalLoading.value = false
+  }
+}, { immediate: true })
+
+const journalRows = computed(() => [...trendDays.value].reverse().map(day => ({
+  ...day,
+  record: journalDays.value.find(record => record.journalDate === day.key),
+})))
 
 // 目前選取病人的 7 天回報
 const trendReports = computed(() => {
@@ -1573,7 +1608,6 @@ onUnmounted(() => {
 
           <p class="trend-comparison-note">
             比較最近 7 天的前 3 天與後 3 天平均分數。
-            分數上升表示症狀分數增加，不代表臨床診斷。
           </p>
 
         </div>
@@ -1606,6 +1640,26 @@ onUnmounted(() => {
 
         </div>
 
+      </section>
+
+      <section class="journal-history">
+        <h2>近七天生活照護</h2>
+        <p>{{ trendPatientName }}的每日照護紀錄，與上方選取的病人同步。</p>
+        <p v-if="journalLoading" role="status">正在載入生活照護紀錄…</p>
+        <p v-else-if="journalError" role="alert">{{ journalError }}</p>
+        <div v-else class="journal-history-grid">
+          <article v-for="day in journalRows" :key="day.key" class="journal-day">
+            <strong>{{ day.key }}</strong>
+            <template v-if="day.record">
+              <div class="journal-chips">
+                <span v-for="item in journalItems" :key="item.key" :class="{ done: day.record[item.key] }">
+                  {{ item.label }} · {{ day.record[item.key] ? '已勾選' : '未勾選' }}
+                </span>
+              </div>
+            </template>
+            <small v-else>尚無紀錄</small>
+          </article>
+        </div>
       </section>
 
       <!-- 未處理提示 -->
@@ -1787,7 +1841,8 @@ onUnmounted(() => {
               <span>回報處理狀態：<strong>{{ clinicalSummary.statusLabel }}</strong></span>
               <span>回報時間：<strong>{{ formatDate(selectedItem.createdAt) }}</strong></span>
             </div>
-            <p class="summary-context-note">紅、黃、綠燈號僅供掌握回報的處理優先順序。若補充觀察出現呼吸困難、胸痛等緊急警訊，請優先評估，不應只依燈號判斷。</p>
+            <p v-if="selectedItem.riskLevel === 'red'" class="summary-context-note">請優先評估紅燈警訊。</p>
+            <CareContactLink class="summary-message-link" />
             <NuxtLink :to="{
               path: '/nurse/messages',
               query: { patientId: selectedItem.patientId, reportId: selectedItem.id }
@@ -1804,7 +1859,6 @@ onUnmounted(() => {
             </div>
             <div v-else class="summary-alert summary-alert-neutral">
               <strong>這筆回報未記錄上述緊急警訊</strong>
-              <p>未記錄不代表已排除感染、出血或其他急症；仍須結合病人主訴、臨床檢查及醫療團隊指示判斷。</p>
             </div>
 
             <div v-if="clinicalSummary.priorityFlags.length > 0" class="summary-priority">
@@ -1855,7 +1909,7 @@ onUnmounted(() => {
               </ul>
             </div>
 
-            <p class="summary-disclaimer">以下摘要依病人自行填寫的內容整理，僅供照護參考，不能取代臨床評估。此頁未包含血球計數、ANC、血小板等檢驗結果，請合併病歷、檢驗資料與病人當下狀況評估感染及出血風險。</p>
+            <p class="summary-disclaimer">尚無血球計數、ANC 與血小板檢驗資料。</p>
           </section>
 
           <h3>症狀評估</h3>
@@ -3959,5 +4013,14 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
+.journal-history { background: #f5f4ef; border: 1px solid #dce2d7; border-radius: 22px; padding: clamp(18px, 3vw, 32px); margin: 24px 0; color: #343e34; }
+.journal-history h2 { margin: 0 0 6px; }
+.journal-history p, .journal-day small { color: #59665a; }
+.journal-history-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; margin-top: 18px; }
+.journal-day { background: #fffdf8; border: 1px solid #dce2d7; border-radius: 14px; padding: 14px; }
+.journal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.journal-chips span { border-radius: 20px; padding: 4px 8px; background: #eeede8; color: #62665d; font-size: .8rem; }
+.journal-chips span.done { background: #dceade; color: #31583d; }
 </style>
+
 

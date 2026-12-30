@@ -383,7 +383,7 @@ function goHome() {
             </NuxtLink>
 
             <button type="button" class="secondary-button" @click="goHome">
-                返回病人首頁
+                返回首頁
             </button>
         </div>
 

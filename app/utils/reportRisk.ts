@@ -1,4 +1,5 @@
 import type { AdditionalSymptoms, RiskLevel, SymptomReport } from '../composables/useSymptoms'
+import { hasYellowTreatmentSignal } from './treatmentRisk.ts'
 
 type RiskInput = Pick<SymptomReport, 'pain' | 'fatigue' | 'nausea' | 'numbness' | 'temperature' | 'bleeding'> & {
   additionalSymptoms: Partial<AdditionalSymptoms> | null
@@ -43,7 +44,8 @@ export function calculateRisk(input: RiskInput): RiskLevel {
   if (
     [input.pain, input.fatigue, input.nausea, input.numbness].some(score => score >= 4) ||
     (extra?.vomitingCount ?? 0) >= 3 || (extra?.diarrheaCount ?? 0) >= 3 ||
-    extra?.swallowingDifficulty || extra?.chills || extra?.urineReduced || extra?.foodIntake === 'none'
+    extra?.swallowingDifficulty || extra?.chills || extra?.urineReduced || extra?.foodIntake === 'none' ||
+    hasYellowTreatmentSignal(extra?.treatmentSignals)
   ) return 'yellow'
   return 'green'
 }

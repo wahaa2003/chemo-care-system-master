@@ -10,6 +10,7 @@ import {
   updateDoc,
   doc,
   onSnapshot,
+  runTransaction,
 } from 'firebase/firestore'
 
 import { ref } from 'vue'
@@ -123,7 +124,7 @@ export function useMessages() {
       throw new Error('訊息內容不可為空白')
     }
 
-    await addDoc(collection($db, 'messages'), {
+    const payload = {
       patientId: data.patientId,
       nurseId: data.nurseId,
       senderId: data.senderId,
@@ -132,7 +133,24 @@ export function useMessages() {
       createdAt: serverTimestamp(),
       isRead: false,
       ...(data.reportId ? { reportId: data.reportId } : {}),
-    })
+    }
+
+    if (data.senderRole === 'nurse' && data.reportId) {
+      const reportRef = doc($db, 'symptomReports', data.reportId)
+      const messageRef = doc(collection($db, 'messages'))
+      await runTransaction($db, async transaction => {
+        const report = await transaction.get(reportRef)
+        if (!report.exists() || report.data().patientId !== data.patientId) {
+          throw new Error('回報與目前選取的病人不符。')
+        }
+        transaction.set(messageRef, payload)
+        if (report.data().status !== 'processed') {
+          transaction.update(reportRef, { status: 'replied' })
+        }
+      })
+    } else {
+      await addDoc(collection($db, 'messages'), payload)
+    }
   }
 
   // 將訊息標記為已讀

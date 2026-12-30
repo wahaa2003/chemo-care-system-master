@@ -1,4 +1,5 @@
 import { calculateRisk, displayRisk, reportFields } from '../utils/reportRisk'
+import type { TreatmentSignal } from '../utils/treatmentRisk'
 import {
   collection,
   addDoc,
@@ -51,6 +52,7 @@ export interface ClinicalObservation {
 }
 
 export interface AdditionalSymptoms {
+  treatmentSignals?: TreatmentSignal[]
   vomitingCount: number
   diarrheaCount: number
   constipation: boolean

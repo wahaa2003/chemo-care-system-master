@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { calculateRisk, redReasons } from '~/utils/reportRisk'
+import type { TreatmentSignal } from '~/utils/treatmentRisk'
 import type {
   SymptomKey,
   SymptomDetailEntry,
@@ -10,6 +11,8 @@ import type {
 definePageMeta({ middleware: 'auth' })
 
 const treatmentSummary = ref('')
+const treatmentSignals = ref<TreatmentSignal[]>([])
+const quickMode = ref(true)
 const { profile } = useAuth()
 const { submitReport, isSubmitting } = useSymptoms()
 const scores = ref<Record<SymptomKey, number>>({
@@ -32,7 +35,7 @@ const additionalSymptoms = ref({
   shortnessOfBreath: false,
   appetite: 'normal' as 'normal' | 'reduced' | 'poor',
   foodIntake: 'normal' as 'normal' | 'half' | 'little' | 'none',
-  fluidIntakeMl: 1500,
+  fluidIntakeMl: 0,
   urineReduced: false,
   bruising: false,
   notes: '',
@@ -137,7 +140,7 @@ const riskInput = computed(() => ({
   ...scores.value,
   temperature: temperature.value,
   bleeding: bleeding.value,
-  additionalSymptoms: additionalSymptoms.value,
+  additionalSymptoms: { ...additionalSymptoms.value, treatmentSignals: treatmentSignals.value },
   clinicalObservations: clinicalObservations.value,
 }))
 const reasons = computed(() => redReasons(riskInput.value))
@@ -847,7 +850,7 @@ async function submitForm() {
         nausea: symptomEntries.value.nausea,
         numbness: symptomEntries.value.numbness,
       },
-      additionalSymptoms: { ...additionalSymptoms.value, notes: [additionalSymptoms.value.notes, treatmentSummary.value].filter(Boolean).join('\n') },
+      additionalSymptoms: { ...additionalSymptoms.value, treatmentSignals: treatmentSignals.value, notes: [additionalSymptoms.value.notes, treatmentSummary.value].filter(Boolean).join('\n') },
       clinicalObservations: { ...clinicalObservations.value },
     })
     // 儲存成功後，才取得護理師端相同的風險判斷結果
@@ -892,11 +895,16 @@ function goHome() {
       <div class="welcome-card">
         <div class="welcome-icon">♡</div>
         <div>
-          <h2>{{ profile?.displayName || '親愛的病人' }}，您好</h2>
+          <h2>{{ profile?.displayName ? `${profile.displayName}，您好` : '您好' }}</h2>
           <p>不用寫很多文字，依照今天的實際感受選擇即可。</p>
         </div>
       </div>
 
+      <div class="report-mode" role="group" aria-label="回報模式">
+        <button type="button" :aria-pressed="quickMode" @click="quickMode = true">快速回報</button>
+        <button type="button" :aria-pressed="!quickMode" @click="quickMode = false">完整回報</button>
+        <p>{{ quickMode ? '先確認安全警訊及主要症狀，可隨時切換完整回報。' : '補充飲食、排泄與療程相關症狀。' }}</p>
+      </div>
       <section class="form-section">
         <div class="section-heading">
           <span class="section-number">01</span>
@@ -982,7 +990,7 @@ function goHome() {
             </button>
           </div>
 
-          <div v-if="showSymptomDetail(type)" class="detail-box">
+          <div v-if="!quickMode && showSymptomDetail(type)" class="detail-box">
             <div class="detail-heading">
               <strong>想再了解一點點</strong>
               <p>點選符合的選項即可複選，不需要寫完整句子。</p>
@@ -1021,11 +1029,11 @@ function goHome() {
 
         <div class="score-guide">
           <strong>分數怎麼選？</strong>
-          <p>1 幾乎沒有・2 輕微・3 中等・4 嚴重・5 非常嚴重。請依照今天的實際感受選擇；分數僅供記錄症狀變化，不能取代醫療團隊評估。</p>
+          <p>1 幾乎沒有・2 輕微・3 中等・4 嚴重・5 非常嚴重</p>
         </div>
       </section>
 
-      <section class="form-section">
+      <section v-show="!quickMode" class="form-section">
         <div class="section-heading">
           <span class="section-number">03</span>
           <div>
@@ -1154,14 +1162,6 @@ function goHome() {
           <p class="hint">體重請盡量使用相近時間與相同方式測量；若沒有測量設備，可以留空。</p>
         </div>
 
-        <div class="symptom-card">
-          <h3>其他想告訴護理師的事</h3>
-          <label class="field-label" for="additionalNotes">其他補充（選填）</label>
-          <textarea id="additionalNotes" v-model="clinicalObservations.notes" class="notes-input" maxlength="500"
-            placeholder="例如：症狀開始的時間、藥物使用後的變化，或其他想讓護理師知道的事情。" />
-          <p class="hint">最多 500 個字。沒有其他事項可以留白。</p>
-        </div>
-
         <div v-if="hasClinicalAttentionWarning && !hasCriticalWarning"
           class="warning-card attention-warning" role="alert">
           <strong>請留意健康變化，適時聯絡照護團隊</strong>
@@ -1205,7 +1205,34 @@ function goHome() {
         黃燈｜需要進一步關注，請留意症狀變化並聯絡照護團隊。
       </div>
       <div v-if="isSubmitting" role="status">正在送出，尚未確認送達。緊急時請勿等待。</div>
-      <PatientTreatment questions @summary="treatmentSummary = $event" /><div class="submit-area">
+      <PatientTreatment questions @summary="treatmentSummary = $event" @signals="treatmentSignals = $event" />
+      <div v-if="!quickMode" class="symptom-card">
+        <h3>其他想告訴護理師的事</h3>
+        <label class="field-label" for="additionalNotes">其他補充（選填）</label>
+        <textarea id="additionalNotes" v-model="clinicalObservations.notes" class="notes-input" maxlength="500"
+          placeholder="例如：症狀開始的時間、藥物使用後的變化，或其他想讓護理師知道的事情。" />
+      </div>
+      <div v-if="quickMode" class="quick-extra">
+        <h3>快速確認其他警訊</h3>
+        <label class="check-row"><input v-model="additionalSymptoms.swallowingDifficulty" type="checkbox" />吞嚥困難</label>
+        <label class="check-row"><input v-model="additionalSymptoms.urineReduced" type="checkbox" />尿量明顯減少</label>
+        <label class="check-row"><input v-model="clinicalObservations.hasVomiting" type="checkbox" @change="handleVomitingToggle" />今天有嘔吐</label>
+        <label v-if="clinicalObservations.hasVomiting">嘔吐次數
+          <input v-model.number="additionalSymptoms.vomitingCount" type="number" min="1" max="20" />
+        </label>
+        <label class="check-row"><input v-model="clinicalObservations.hasDiarrhea" type="checkbox" @change="handleDiarrheaToggle" />今天有腹瀉</label>
+        <label v-if="clinicalObservations.hasDiarrhea">腹瀉次數
+          <input v-model.number="additionalSymptoms.diarrheaCount" type="number" min="1" max="20" />
+        </label>
+        <label class="check-row"><input type="checkbox" :checked="additionalSymptoms.foodIntake === 'none'"
+          @change="additionalSymptoms.foodIntake = ($event.target as HTMLInputElement).checked ? 'none' : 'normal'" />完全無法進食</label>
+      </div>
+      <div v-if="!hasCriticalWarning && (currentRisk === 'yellow' || Object.values(scores).some(score => score === 3) || additionalSymptoms.vomitingCount === 2 || additionalSymptoms.diarrheaCount === 2)" class="warning-card attention-warning">
+        <strong>建議提早聯絡護理師</strong>
+        <p>您可以先留言說明狀況。若症狀快速惡化，請立即聯絡醫療團隊。</p>
+        <NuxtLink to="/patient/messages">留言給護理師 →</NuxtLink><p><CareContactLink /></p>
+      </div>
+      <div class="submit-area">
         <p>送出後，照護團隊即可查看您的健康回報。如有緊急症狀，請立即聯絡醫療團隊或就醫，不要等待線上訊息。</p>
         <button type="button" class="submit-button" :disabled="isSubmitting" @click="handleSubmit">
           {{ isSubmitting ? '正在送出，請稍候…' : '送出今日健康回報' }}
@@ -1234,6 +1261,11 @@ function goHome() {
         <p>{{ successMessage }}</p>
       </div>
 
+      <div v-if="submittedRiskLevel === 'yellow'" class="warning-card attention-warning">
+        <strong>需要進一步關注</strong>
+        <p>您可以留言告知護理師症狀變化。若快速惡化，請立即聯絡治療團隊或就醫。</p>
+        <NuxtLink to="/patient/messages">留言給護理師 →</NuxtLink>
+      </div>
       <section v-if="individualRecommendations.length > 0" class="recommendations-section">
         <div class="recommendations-heading">
           <h3>依照您今天的狀況提供照護建議</h3>
@@ -1259,12 +1291,8 @@ function goHome() {
         目前沒有需要特別留意的症狀。請繼續依照治療團隊的照護計畫觀察與回報；若身體狀況改變，請及時聯絡團隊。
       </div>
 
-      <p class="medical-disclaimer">
-        以下內容提供日常照護參考，不能取代醫療診斷或治療團隊的指示。發燒門檻、飲水限制及個人處置方式請依照治療團隊指示；若出現緊急症狀或病情快速惡化，請立即就醫或撥打 119。
-      </p>
-
       <button type="button" class="submit-button" @click="goHome">
-        返回病人首頁
+        返回首頁
       </button>
     </section>
     <CriticalAlert v-if="showCriticalAlert" :reasons="reasons" :sent="submitted"
@@ -2131,5 +2159,13 @@ h1 {
   font-size: 15px;
   line-height: 1.8;
 }
+.report-mode, .quick-extra { padding: 1rem; border: 1px solid #d8c6b5; border-radius: 16px; background: linear-gradient(120deg,#fff7ef,#edf4ed); margin-bottom: 1rem; }
+.report-mode button { padding: .7rem 1.2rem; border: 1px solid #927660; border-radius: 12px; margin-right: .5rem; cursor: pointer; }
+.report-mode button[aria-pressed="true"] { background: #45695d; color: white; }
+.quick-extra label { display: flex; gap: .5rem; margin: .5rem 0; }
 </style>
+
+
+
+
 

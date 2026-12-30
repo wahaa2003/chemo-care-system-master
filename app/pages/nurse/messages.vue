@@ -3,17 +3,21 @@ import {
     ref,
     computed,
     onMounted,
+    onBeforeUnmount,
     watch,
     nextTick,
 } from 'vue'
 import { useNurseDashboard } from '~/composables/useNurseDashboard'
+import { doc, getDoc } from 'firebase/firestore'
 
 definePageMeta({
     middleware: 'auth',
 })
 
 const { profile, logout } = useAuth()
-const { $auth } = useNuxtApp()
+const { $auth, $db } = useNuxtApp()
+const route = useRoute()
+const router = useRouter()
 
 const {
     patients,
@@ -25,12 +29,14 @@ const {
     messages,
     loading,
     error,
-    loadMessages,
+    listenToMessages,
     sendMessage,
     markMessageAsRead,
 } = useMessages()
 
 const selectedPatientId = ref('')
+const linkedReportId = ref('')
+const linkedPatientId = ref('')
 const messageText = ref('')
 const sending = ref(false)
 const pageError = ref('')
@@ -84,44 +90,73 @@ function formatTime(value: any) {
     })
 }
 
-async function refreshMessages() {
-    // 僅處理目前明確選取的病人，不讀取或標記其他病人的訊息。
-    if (!selectedPatientId.value) return
+let stopListening: (() => void) | null = null
+const processingReadIds = new Set<string>()
 
+function startConversationListener(patientId: string) {
+    stopListening?.()
+    stopListening = null
+    messages.value = []
     pageError.value = ''
-
-    try {
-        const nurseId = $auth.currentUser?.uid
-        if (!nurseId) return
-
-        // 只載入目前登入護理師與目前選取病人的對話。
-        await loadMessages(selectedPatientId.value, nurseId)
-
-        // 只將「目前選取病人」傳來的未讀訊息標記已讀，
-        // 絕不處理其他病人的訊息，避免 A 病人的閱讀狀態影響 B 病人。
-        const unread = messages.value.filter(
-            item =>
-                item.patientId === selectedPatientId.value &&
-                item.nurseId === nurseId &&
-                item.senderRole === 'patient' &&
-                item.isRead === false
-        )
-
-        for (const item of unread) {
-            await markMessageAsRead(item.id)
-        }
-    } catch (err) {
-        pageError.value = err instanceof Error
-            ? err.message
-            : '讀取訊息失敗'
-    }
+    error.value = ''
+    loading.value = false
+    const nurseId = $auth.currentUser?.uid
+    if (patientId && nurseId) stopListening = listenToMessages(patientId, nurseId)
 }
 
-watch(selectedPatientId, async (newId) => {
-    if (newId) {
-        await refreshMessages()
+watch(messages, async items => {
+    const nurseId = $auth.currentUser?.uid
+    for (const item of items) {
+        if (item.patientId !== selectedPatientId.value || item.nurseId !== nurseId ||
+            item.senderRole !== 'patient' || item.isRead || processingReadIds.has(item.id)) continue
+        processingReadIds.add(item.id)
+        try {
+            await markMessageAsRead(item.id)
+        } catch {
+            pageError.value = '無法更新訊息已讀狀態。'
+        } finally {
+            processingReadIds.delete(item.id)
+        }
     }
 })
+
+watch(selectedPatientId, async (newId) => {
+    startConversationListener(newId)
+    if (newId !== linkedPatientId.value) {
+        linkedReportId.value = ''
+        linkedPatientId.value = ''
+        if (route.query.reportId || route.query.patientId) {
+            await router.replace({ path: '/nurse/messages', query: {} })
+        }
+    }
+})
+
+onBeforeUnmount(() => {
+    stopListening?.()
+    stopListening = null
+})
+
+async function openLinkedConversation() {
+    const patientId = typeof route.query.patientId === 'string' ? route.query.patientId : ''
+    const reportId = typeof route.query.reportId === 'string' ? route.query.reportId : ''
+    if (!patientId || patientId.includes('/')) return
+    if (!patients.value.some(patient => patient.uid === patientId)) {
+        pageError.value = '此病人目前未指派給您。'
+        return
+    }
+    linkedPatientId.value = patientId
+    selectedPatientId.value = patientId
+    if (!reportId || reportId.includes('/')) return
+    try {
+        const report = await getDoc(doc($db, 'symptomReports', reportId))
+        if (!report.exists() || report.data().patientId !== patientId) {
+            throw new Error('找不到此病人的回報。')
+        }
+        if (selectedPatientId.value === patientId) linkedReportId.value = reportId
+    } catch {
+        pageError.value = '無法連結此回報，您仍可傳送一般訊息。'
+    }
+}
 
 async function handleSend() {
     const content = messageText.value.trim()
@@ -140,10 +175,11 @@ async function handleSend() {
             senderId: nurseId,
             senderRole: 'nurse',
             content,
+            ...(linkedReportId.value && linkedPatientId.value === patient.uid
+                ? { reportId: linkedReportId.value } : {}),
         })
 
         messageText.value = ''
-        await refreshMessages()
     } catch (err) {
         pageError.value = err instanceof Error
             ? err.message
@@ -163,6 +199,7 @@ onMounted(async () => {
         // 只載入病人清單，不自動開啟任何一位病人的對話。
         // 避免剛進入訊息頁面，就把第一位病人的未讀訊息自動標記為已讀。
         await loadDashboard()
+        await openLinkedConversation()
     } catch (err) {
         pageError.value = err instanceof Error
             ? err.message
@@ -221,10 +258,13 @@ onMounted(async () => {
                         <h2>{{ selectedPatient.displayName }}</h2>
                     </div>
 
-                    <button class="refresh-button" :disabled="loading" @click="refreshMessages">
-                        {{ loading ? '載入中...' : '重新整理' }}
-                    </button>
+                    <div class="chat-actions">
+                        <span class="live-indicator" role="status">{{ loading ? '連線中' : '即時對話' }}</span>
+                        <a class="call-button" href="tel:0905151705">撥打病人電話</a>
+                    </div>
                 </header>
+
+                <p v-if="linkedReportId" class="hint">目前回覆指定症狀回報。送出後將更新回報處理狀態。</p>
 
                 <div ref="messagesContainer" class="messages">
                     <div v-if="loading" class="empty">
@@ -316,8 +356,7 @@ onMounted(async () => {
 }
 
 .back-link,
-.logout-button,
-.refresh-button {
+.logout-button {
     padding: 9px 14px;
     border: 1px solid #dfe2e3;
     border-radius: 7px;
@@ -327,6 +366,18 @@ onMounted(async () => {
     cursor: pointer;
     font-size: 13px;
 }
+
+.live-indicator {
+    color: #42694e;
+    background: #e8f0e7;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 13px;
+}
+
+.chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.call-button { display: inline-block; padding: 9px 14px; border-radius: 9px; background: #42694e; color: white; text-decoration: none; font-weight: 600; }
+.call-button:hover { background: #31543c; }
 
 .content {
     width: min(900px, 100%);

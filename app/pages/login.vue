@@ -81,13 +81,13 @@ async function handleLogin() {
       </form>
 
       <div class="register-link">
-        還沒有病人帳號？
+        還沒有帳號？
         <NuxtLink to="/register">註冊帳號</NuxtLink>
       </div>
     </section>
 
     <p class="bottom-note">
-      居家健康照護 · 病人與護理師雙向關懷
+      居家健康照護 · 雙向關懷
     </p>
   </main>
 </template>

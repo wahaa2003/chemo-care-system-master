@@ -123,14 +123,15 @@ async function handleLogout() {
     <header class="dashboard-header">
       <div>
         <p class="eyebrow">PATIENT PORTAL</p>
-        <h1>您好，{{ profile?.displayName || '病人' }}</h1>
+        <h1>{{ profile?.displayName ? `您好，${profile.displayName}` : '您好' }}</h1>
         <p class="subtitle">歡迎回到居家健康照護系統。</p>
       </div>
 
-      <button class="logout-button" @click="handleLogout">
-        登出
-      </button>
-    </header><PatientTreatment />
+      <div class="header-actions">
+        <NurseCallButton class="nurse-call" />
+        <button class="logout-button" @click="handleLogout">登出</button>
+      </div>
+    </header>
 
     <section class="welcome-section">
       <div class="welcome-icon">♡</div>
@@ -262,8 +263,8 @@ async function handleLogout() {
         </div>
 
         <div class="account-row">
-          <span>使用者身分</span>
-          <strong class="role-label">病人</strong>
+          <span>帳號類型</span>
+          <strong class="role-label">居家照護</strong>
         </div>
       </div>
     </section>
@@ -308,6 +309,10 @@ async function handleLogout() {
   padding-bottom: 28px;
   border-bottom: 1px solid #eadbce;
 }
+
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.nurse-call { display: inline-block; padding: 11px 16px; border-radius: 10px; text-decoration: none; font-weight: 700; color: white; background: #42694e; }
+a.nurse-call:hover { background: #31543c; }
 
 .eyebrow,
 .section-eyebrow {
@@ -580,6 +585,8 @@ async function handleLogout() {
   .dashboard-header {
     flex-direction: column;
   }
+
+  .header-actions { width: 100%; justify-content: flex-end; }
 
   .dashboard-header h1 {
     font-size: 1.85rem;

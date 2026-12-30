@@ -54,7 +54,7 @@ async function handleRegister() {
 
       <p class="eyebrow">PATIENT REGISTRATION</p>
 
-      <h1>建立病人帳號</h1>
+      <h1>建立帳號</h1>
 
       <p class="description">
         歡迎使用居家健康日誌，建立帳號後即可開始記錄每日健康狀況。
@@ -130,12 +130,12 @@ async function handleRegister() {
           class="submit-button"
           :disabled="isLoading"
         >
-          {{ isLoading ? '建立帳號中...' : '建立病人帳號' }}
+          {{ isLoading ? '建立帳號中...' : '建立帳號' }}
         </button>
       </form>
 
       <p class="notice">
-        此註冊頁僅供病人使用，護理師帳號由系統管理者建立。
+        護理師帳號由系統管理者建立。
       </p>
     </section>
   </main>

@@ -164,7 +164,7 @@ onMounted(async () => {
     const patientSnap = await getDoc(patientRef)
 
     if (!patientSnap.exists()) {
-      throw new Error('找不到病人資料。')
+      throw new Error('找不到帳號資料。')
     }
 
     nurseId.value = patientSnap.data().assignedNurseId || ''
@@ -175,7 +175,7 @@ onMounted(async () => {
   } catch (err) {
     pageError.value = err instanceof Error
       ? err.message
-      : '載入病人資料失敗'
+      : '載入帳號資料失敗'
   } finally {
     pageLoading.value = false
   }
@@ -344,8 +344,7 @@ onBeforeUnmount(() => {
 }
 
 .back-link,
-.logout-button,
-.refresh-button {
+.logout-button {
   padding: 11px 19px;
   border: 1px solid #e8d7c8;
   border-radius: 10px;
@@ -358,8 +357,7 @@ onBeforeUnmount(() => {
 }
 
 .back-link:hover,
-.logout-button:hover,
-.refresh-button:hover:not(:disabled) {
+.logout-button:hover {
   border-color: #c9977e;
   background: #f8eae0;
 }
@@ -410,11 +408,6 @@ onBeforeUnmount(() => {
   color: #594439;
   font-size: 1.35rem;
   font-weight: 700;
-}
-
-.refresh-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .messages {

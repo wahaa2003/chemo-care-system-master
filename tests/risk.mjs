@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { calculateRisk, displayRisk, reportFields, hasChestPain } from '../app/utils/reportRisk.ts'
+import { treatmentSignals } from '../app/utils/treatmentRisk.ts'
 
 const base = {
   pain: 1, fatigue: 1, nausea: 1, numbness: 1, temperature: 36.5, bleeding: false,
@@ -39,6 +40,10 @@ for (const key of ['swallowingDifficulty', 'chills', 'urineReduced']) check('yel
 check('yellow', {}, { foodIntake: 'none' })
 check('red', { pain: 5 }, { chills: true }, { chestPain: true })
 check('red', {}, { vomitingCount: 3, bruising: true })
+for (const [signal, { level }] of Object.entries(treatmentSignals)) {
+  check(level, {}, { treatmentSignals: [signal] })
+  check('red', { temperature: 38 }, { treatmentSignals: [signal] })
+}
 assert.equal(displayRisk({ ...base, riskLevel: 'green', additionalSymptoms: { notes: '【其他症狀觀察】胸痛：有' } }), 'red')
 assert.equal(hasChestPain({ notes: '【病人補充】胸痛：有' }), false)
 assert.equal(displayRisk({ ...base, additionalSymptoms: null, riskLevel: 'yellow' }), 'yellow')
@@ -49,7 +54,7 @@ if (process.argv.includes('--emulator')) {
   const { getFirestore, connectFirestoreEmulator, setDoc, doc, serverTimestamp, setLogLevel } = await import('firebase/firestore')
   const projectId = 'demo-chemo-care'
   const rules = readFileSync(new URL('../firestore/symptomReports.rules', import.meta.url), 'utf8')
-  // 測試專用的身分與固定病人資料，僅載入本機 demo 專案。
+  // 固定身分與病人資料僅載入本機隔離專案。
   const content = `rules_version = '2';
     service cloud.firestore {
       match /databases/{database}/documents {
@@ -71,10 +76,10 @@ if (process.argv.includes('--emulator')) {
   connectFirestoreEmulator(db, '127.0.0.1', 8787, { mockUserToken: { sub: 'p' } })
   setLogLevel('silent')
   try {
-    await setDoc(doc(db, 'users/p'), { displayName: 'test' })
+    await setDoc(doc(db, 'users/p'), { displayName: '病人' })
     let id = 0
     const write = data => setDoc(doc(db, 'symptomReports/' + Date.now() + '-' + (++id)), {
-      patientId: 'p', patientName: 'test', status: 'unread', createdAt: serverTimestamp(),
+      patientId: 'p', patientName: '病人', status: 'unread', createdAt: serverTimestamp(),
       details: { pain: '', fatigue: '', nausea: '', numbness: '' },
       symptomDetails: { pain: [], fatigue: [], nausea: [], numbness: [] }, ...data,
     })
